@@ -1,29 +1,76 @@
 :root {
-  --bg-primary: #09090b;
-  /* Zinc 950 - Deeper dark */
-  --bg-secondary: #18181b;
-  /* Zinc 900 */
-  --bg-tertiary: #27272a;
-  /* Zinc 800 */
-  --text-primary: #f4f4f5;
-  /* Zinc 100 */
-  --text-secondary: #a1a1aa;
-  /* Zinc 400 */
+  /* === TradeSlate compat names — remapped to EdgeJournal palette === */
+  /* (names kept so every existing component inherits the new look for free) */
+  --bg-primary: #08080b;
+  --bg-secondary: #0f0f16;
+  --bg-tertiary: #16161e;
+  --text-primary: #f0f0f6;
+  --text-secondary: #8a8aaa;
 
-  /* Modern Accents */
-  --accent: #22c55e;
-  /* Green 500 - Vibrant */
-  --accent-glow: rgba(34, 197, 94, 0.2);
-  --danger: #ef4444;
-  /* Red 500 */
-  --danger-glow: rgba(239, 68, 68, 0.2);
+  /* Accent = green (positive / primary action) — keeps R coloring correct */
+  --accent: #18c478;
+  --accent-glow: rgba(24, 196, 120, 0.20);
+  --danger: #e8485a;
+  --danger-glow: rgba(232, 72, 90, 0.20);
 
-  --border: #27272a;
-  /* Zinc 800 */
-  --glass: rgba(24, 24, 27, 0.7);
-
+  --border: #ffffff16;
+  --glass: rgba(17, 17, 24, 0.72);
   --radius: 8px;
+
+  /* === EdgeJournal design tokens (added) === */
+  --bg: #08080b;
+  --s1: #0d0d12;
+  --s2: #111118;
+  --s3: #16161e;
+  --s4: #1c1c26;
+  --s5: #22222e;
+  --b1: #ffffff06;
+  --b2: #ffffff0d;
+  --b3: #ffffff16;
+  --b4: #ffffff22;
+  --b5: #ffffff32;
+  --t1: #f0f0f6;
+  --t2: #8a8aaa;
+  --t3: #484865;
+  --t4: #2c2c40;
+  /* Blue brand accent (EdgeJournal --accent); green stays the win color */
+  --blue: #5d82e8;
+  --a2: #4d72d8;
+  --aglow: #5d82e820;
+  --aring: #5d82e845;
+  --green: #18c478;
+  --gbg: #18c47820;
+  --gbrd: #18c47832;
+  --red: #e8485a;
+  --rbg: #e8485a20;
+  --rbrd: #e8485a32;
+  --amber: #e8960a;
+  --abg: #e8960a20;
+  --abrd: #e8960a32;
+  --purple: #9b72f5;
+  --pbg: #9b72f518;
+  --pbrd: #9b72f530;
+  --teal: #18c4b8;
+  --tbg: #18c4b818;
+  --tbrd: #18c4b830;
+  --r: 6px;
+  --r2: 10px;
+  --r3: 16px;
+
+  /* Motion tokens */
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-soft: cubic-bezier(0.34, 1.2, 0.64, 1);
+
   color-scheme: dark;
+}
+
+.serif {
+  font-family: 'Bricolage Grotesque', sans-serif;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
 }
 
 
@@ -582,4 +629,332 @@ input:-webkit-autofill:active {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* ============================================================
+   EdgeJournal aesthetic — headings + celebration system
+   ============================================================ */
+
+h1,
+h2,
+h3 {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  letter-spacing: -0.5px;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.3s var(--ease-bounce) forwards;
+}
+
+/* --- Gamification / celebration keyframes (ported from EdgeJournal) --- */
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tc-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes pulse-green {
+  0% { box-shadow: 0 0 0 0 #18c47840; }
+  70% { box-shadow: 0 0 0 10px #18c47800; }
+  100% { box-shadow: 0 0 0 0 #18c47800; }
+}
+
+@keyframes pulse-red {
+  0% { box-shadow: 0 0 0 0 #e8485a40; }
+  70% { box-shadow: 0 0 0 10px #e8485a00; }
+  100% { box-shadow: 0 0 0 0 #e8485a00; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float-up {
+  0% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-52px) scale(0.4); }
+}
+
+/* Firework-style particle: pop in, then spray outward with spin while fading. */
+@keyframes particle-fly {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.2) rotate(0deg); }
+  14% { opacity: 1; transform: translate(calc(var(--dx) * 0.18), calc(var(--dy) * 0.32)) scale(1.25) rotate(calc(var(--rot) * 0.2)); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.5) rotate(var(--rot)); }
+}
+
+/* Confetti: drift down with sway + spin, fading near the end. */
+@keyframes confetti-fall {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--sway), var(--fall)) rotate(var(--spin)); }
+}
+
+/* Central radial glow flash behind the burst rings. */
+@keyframes burst-glow {
+  0% { opacity: 0.55; transform: scale(0.5); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+
+@keyframes celebrate {
+  0% { transform: scale(1) rotate(0deg); }
+  25% { transform: scale(1.15) rotate(-3deg); }
+  50% { transform: scale(1.1) rotate(3deg); }
+  75% { transform: scale(1.05) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes win-bg {
+  0% { background: #18c47815; }
+  100% { background: transparent; }
+}
+
+@keyframes burst-ring {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(5); opacity: 0; }
+}
+
+@keyframes pip-glow {
+  0%, 100% { box-shadow: 0 0 4px #18c47860; }
+  50% { box-shadow: 0 0 12px #18c478cc; }
+}
+
+@keyframes chk-ring {
+  0% { opacity: 0.7; transform: scale(0.8); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+
+@keyframes tc-milestone-in {
+  0% { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  15% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  80% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+}
+
+/* --- Generic celebration helper classes --- */
+.float-particle {
+  position: fixed;
+  pointer-events: none;
+  font-size: 15px;
+  z-index: 9999;
+  animation: particle-fly 1.1s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  font-weight: 700;
+  will-change: transform, opacity;
+}
+
+.confetti-piece {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  animation: confetti-fall 1.5s cubic-bezier(0.4, 0.2, 0.5, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.save-burst {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9998;
+  pointer-events: none;
+}
+
+.save-burst-glow {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #18c47855 0%, #4a90e22a 40%, transparent 70%);
+  animation: burst-glow 0.8s ease-out forwards;
+}
+
+.save-burst-ring {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2.5px solid var(--green);
+  box-shadow: 0 0 16px #18c47870, inset 0 0 12px #18c47840;
+  animation: burst-ring 0.8s ease-out forwards;
+}
+
+.save-btn-ready {
+  background: linear-gradient(135deg, var(--blue), var(--green), var(--teal)) !important;
+  background-size: 300% auto !important;
+  animation: shimmer 1.8s linear infinite;
+  border-color: transparent !important;
+  box-shadow: 0 4px 24px #18c47835;
+  transform: scale(1.02);
+  color: #fff !important;
+}
+
+.win-flash {
+  animation: win-bg 0.7s ease-out;
+}
+
+.anim-pop {
+  animation: pop 0.4s var(--ease-bounce);
+}
+
+@keyframes open-pill-glow {
+  0%, 100% { box-shadow: 0 0 0 rgba(74, 144, 226, 0); }
+  50% { box-shadow: 0 0 8px rgba(74, 144, 226, 0.5); }
+}
+.open-pill {
+  animation: open-pill-glow 2s ease-in-out infinite;
+}
+
+/* Dashboard rotating quote banner — editorial treatment */
+.quote-banner {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 16px;
+    padding: 38px 48px;
+    border-radius: var(--radius);
+    background: radial-gradient(120% 140% at 50% 0%, var(--accent-glow), transparent 60%);
+    border: 1px solid var(--b2);
+    text-align: center;
+    overflow: hidden;
+    animation: quoteIn 0.7s var(--ease-soft, ease) both;
+}
+/* subtle top hairline accent */
+.quote-banner::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 18%;
+    right: 18%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.5;
+}
+.quote-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: 0.85;
+}
+.quote-eyebrow::before,
+.quote-eyebrow::after {
+    content: '';
+    width: 30px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent));
+    opacity: 0.6;
+}
+.quote-eyebrow::after {
+    background: linear-gradient(90deg, var(--accent), transparent);
+}
+.quote-mark {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 96px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--accent);
+    opacity: 0.10;
+    pointer-events: none;
+    user-select: none;
+}
+.quote-body {
+    margin: 0;
+    position: relative;
+    z-index: 1;
+    max-width: 640px;
+    line-height: 1.45;
+}
+.quote-text {
+    margin: 0;
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.55;
+    color: var(--text-primary);
+    letter-spacing: -0.3px;
+}
+.quote-rule {
+    width: 56px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.55;
+}
+@keyframes quoteIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Dashboard filter pills */
+.filter-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--b3);
+    background: var(--s3);
+    color: var(--t3);
+    cursor: pointer;
+    transition: all 0.12s ease;
+    white-space: nowrap;
+}
+.filter-pill:hover { border-color: var(--b4); color: var(--t2); background: var(--s4); }
+.filter-pill.active {
+    background: var(--accent-glow);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* Trade-list row quick actions (edit / delete) */
+.trade-row-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.trade-row:hover .trade-row-actions { opacity: 1; }
+.trade-row-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.trade-row-actions button:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.trade-row-actions button.danger:hover {
+  background: rgba(232, 72, 90, 0.15);
+  color: var(--danger);
 }

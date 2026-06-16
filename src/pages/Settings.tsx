@@ -14,6 +14,7 @@ export function Settings() {
     // API Keys State
     const [geminiKey, setGeminiKey] = useState('');
     const [openAIKey, setOpenAIKey] = useState('');
+    const [demoMode, setDemoMode] = useState(false);
     const [sttProvider, setSttProvider] = useState<'local' | 'cloud'>('local');
     const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
     const [selectedMic, setSelectedMic] = useState<string>('default');
@@ -31,13 +32,17 @@ export function Settings() {
     useEffect(() => {
         const loadKeys = async () => {
             try {
-                const g = await window.electronAPI.settings.get('gemini_api_key');
+                const g = await window.electronAPI.settings.get('anthropic_api_key');
                 if (g && typeof g === 'string') setGeminiKey(g);
                 else if (g?.value) setGeminiKey(g.value);
 
                 const o = await window.electronAPI.settings.get('openai_api_key');
                 if (o && typeof o === 'string') setOpenAIKey(o);
                 else if (o?.value) setOpenAIKey(o.value);
+
+                const d = await window.electronAPI.settings.get('ai_demo_mode');
+                const dVal = typeof d === 'string' ? d : d?.value;
+                setDemoMode(dVal === 'true');
 
                 const p = await window.electronAPI.settings.get('stt_provider');
                 if (p && typeof p === 'string') setSttProvider(p as any);
@@ -188,22 +193,44 @@ export function Settings() {
             <SettingsSection id="ai" title="🤖 AI Assistant">
                 <div className="flex flex-col gap-4">
                     <div className="input-group">
-                        <label className="input-label">Gemini API Key</label>
+                        <label className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={demoMode}
+                                onChange={async (e) => {
+                                    const checked = e.target.checked;
+                                    setDemoMode(checked);
+                                    await window.electronAPI.settings.set('ai_demo_mode', checked ? 'true' : 'false');
+                                }}
+                            />
+                            <span className="input-label" style={{ marginBottom: 0 }}>Demo Mode (Free — no API key required)</span>
+                        </label>
+                        <span className="text-[11px] text-zinc-500 mt-1">
+                            Use AI features with realistic simulated responses instead of calling the API. Free, but not real AI analysis.
+                        </span>
+                    </div>
+                    <div className="input-group">
+                        <label className="input-label">Anthropic (Claude) API Key</label>
                         <div className="flex gap-2">
                             <input
                                 type="password"
                                 className="w-full"
-                                placeholder="AIza..."
+                                placeholder="sk-ant-..."
                                 value={geminiKey}
                                 onChange={(e) => setGeminiKey(e.target.value)}
                             />
                             <button className="btn btn-primary" onClick={async () => {
                                 if (geminiKey) {
-                                    await window.electronAPI.settings.set('gemini_api_key', geminiKey);
+                                    await window.electronAPI.settings.set('anthropic_api_key', geminiKey);
                                     await focusedAlert('Key Saved!');
                                 }
                             }}>Save</button>
                         </div>
+                        <span className="text-[11px] text-zinc-500 mt-1">
+                            {demoMode
+                                ? 'Not required while Demo Mode is on.'
+                                : <>Get a key at console.anthropic.com → API Keys. Used for trade analysis, journal coaching, Q&amp;A, weekly review, and note rewrite.</>}
+                        </span>
                     </div>
                     <AIPromptSettings />
                 </div>
@@ -496,7 +523,7 @@ export function Settings() {
                 <div style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: '1.6' }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>TradeSlate v1.0.0 (Beta)</div>
                     <div><strong>Local Storage</strong>: Your journal data is stored 100% on this device.</div>
-                    <div><strong>AI Privacy</strong>: AI analysis uses the Gemini API. While your core database is local, specific trade data sent for "Ask AI" is processed by Google Cloud.</div>
+                    <div><strong>AI Privacy</strong>: AI analysis uses the Anthropic (Claude) API. While your core database is local, specific trade data sent for "Ask AI" is processed by Anthropic.</div>
                     <div><strong>Systemic Core</strong>: Built for rules-based execution.</div>
                     <div><strong>Technical</strong>: WebGPU/WASM Enabled.</div>
                     <div style={{ marginTop: '8px' }}><strong>Support</strong>: <a href="https://github.com/Aikzar/TradeSlate" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', textDecoration: 'none' }}>Github</a></div>
@@ -1051,11 +1078,9 @@ Return ONLY a JSON response:
 Return ONLY valid JSON.`;
 
 const MODEL_PRICING: Record<string, { input: number; output: number, label: string }> = {
-    'gemini-3.0-pro': { input: 2.00, output: 12.00, label: 'Gemini 3.0 Pro (Most Intelligent)' },
-    'gemini-3.0-flash': { input: 0.50, output: 3.00, label: 'Gemini 3.0 Flash (Balanced/Speed)' },
-    'gemini-2.5-pro': { input: 1.25, output: 10.00, label: 'Gemini 2.5 Pro (Advanced Thinking)' },
-    'gemini-2.5-flash': { input: 0.15, output: 0.60, label: 'Gemini 2.5 Flash (Best Price/Perf)' },
-    'gemini-2.5-flash-lite': { input: 0.075, output: 0.30, label: 'Gemini 2.5 Flash-Lite (Ultra Fast)' },
+    'claude-opus-4-8': { input: 5.00, output: 25.00, label: 'Claude Opus 4.8 (Most Capable)' },
+    'claude-sonnet-4-6': { input: 3.00, output: 15.00, label: 'Claude Sonnet 4.6 (Balanced — Recommended)' },
+    'claude-haiku-4-5': { input: 1.00, output: 5.00, label: 'Claude Haiku 4.5 (Fast / Low Cost)' },
 };
 
 const TASK_ESTIMATES: Record<string, { input: number; output: number }> = {
@@ -1071,9 +1096,9 @@ function AIPromptSettings() {
     const [weeklyPrompt, setWeeklyPrompt] = useState(DEFAULT_WEEKLY_REVIEW_PROMPT);
 
     // Model Selection State
-    const [modelRewrite, setModelRewrite] = useState('gemini-2.5-flash');
-    const [modelReview, setModelReview] = useState('gemini-2.5-flash');
-    const [modelWeekly, setModelWeekly] = useState('gemini-2.5-flash');
+    const [modelRewrite, setModelRewrite] = useState('claude-sonnet-4-6');
+    const [modelReview, setModelReview] = useState('claude-sonnet-4-6');
+    const [modelWeekly, setModelWeekly] = useState('claude-sonnet-4-6');
 
     const [loading, setLoading] = useState(true);
 
@@ -1148,12 +1173,12 @@ function AIPromptSettings() {
             setWeeklyPrompt(DEFAULT_WEEKLY_REVIEW_PROMPT);
             await window.electronAPI.settings.set('ai_prompt_weekly_review', '');
         } else {
-            setModelRewrite('gemini-1.5-flash');
-            setModelReview('gemini-1.5-flash');
-            setModelWeekly('gemini-1.5-flash');
-            await window.electronAPI.settings.set('ai_model_rewrite', 'gemini-1.5-flash');
-            await window.electronAPI.settings.set('ai_model_review', 'gemini-1.5-flash');
-            await window.electronAPI.settings.set('ai_model_weekly', 'gemini-1.5-flash');
+            setModelRewrite('claude-sonnet-4-6');
+            setModelReview('claude-sonnet-4-6');
+            setModelWeekly('claude-sonnet-4-6');
+            await window.electronAPI.settings.set('ai_model_rewrite', 'claude-sonnet-4-6');
+            await window.electronAPI.settings.set('ai_model_review', 'claude-sonnet-4-6');
+            await window.electronAPI.settings.set('ai_model_weekly', 'claude-sonnet-4-6');
         }
     };
 
@@ -1162,7 +1187,7 @@ function AIPromptSettings() {
     const ModelSelect = ({ label, value, onChange, taskType }: { label: string, value: string, onChange: (v: string) => void, taskType: 'rewrite' | 'review' | 'weekly' }) => {
         // Calculate Cost
         // Price per 1M tokens
-        const pricing = MODEL_PRICING[value] || MODEL_PRICING['gemini-1.5-flash'];
+        const pricing = MODEL_PRICING[value] || MODEL_PRICING['claude-sonnet-4-6'];
         const estimates = TASK_ESTIMATES[taskType];
 
         const costInput = (estimates.input / 1_000_000) * pricing.input;
@@ -1226,7 +1251,7 @@ function AIPromptSettings() {
                 <div className="p-4 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border)]">
                     <h4 className="text-sm font-bold text-white mb-4">AI Model Configuration</h4>
                     <p className="text-xs text-zinc-500 mb-4">
-                        Select the specific Gemini model to use for each task. Costs are estimated based on typical token usage.
+                        Select the specific Claude model to use for each task. Costs are estimated based on typical token usage.
                     </p>
 
                     <ModelSelect

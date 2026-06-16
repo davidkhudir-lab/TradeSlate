@@ -1,5 +1,5 @@
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import Anthropic from '@anthropic-ai/sdk';
 import { SettingsRepository } from './db/settings';
 import { Trade } from '../src/types';
 
@@ -82,9 +82,20 @@ Return ONLY a JSON response:
 }
 Return ONLY valid JSON.`;
 
+const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-6';
+
+const DEMO_TAG = ' (Demo Mode — no API call made)';
+
 export const AIService = {
-    async getModel(taskType: 'rewrite' | 'review' | 'weekly' | 'query' = 'review') {
-        const apiKeyObj = SettingsRepository.get('gemini_api_key');
+    isDemoMode(): boolean {
+        const setting = SettingsRepository.get('ai_demo_mode');
+        const value = typeof setting === 'string' ? setting : setting?.value;
+        return value === 'true';
+    },
+
+    // Single Claude call point for all AI features. Returns the model's text output.
+    async callClaude(prompt: string, taskType: 'rewrite' | 'review' | 'weekly' | 'query' = 'review'): Promise<string> {
+        const apiKeyObj = SettingsRepository.get('anthropic_api_key');
 
         let apiKey = '';
         if (typeof apiKeyObj === 'string') {
@@ -94,43 +105,67 @@ export const AIService = {
         }
 
         if (!apiKey) {
-            throw new Error('API Key not found. Please configure it in Settings.');
+            throw new Error('API Key not found. Please configure your Anthropic API key in Settings.');
         }
 
-        // Determine model based on task type settings
-        let modelName = "gemini-2.5-flash"; // Default
-
+        // Determine model based on task type settings (query reuses the review model)
+        let modelName = DEFAULT_CLAUDE_MODEL;
         try {
-            if (taskType === 'rewrite') {
-                const setting = SettingsRepository.get('ai_model_rewrite');
-                if (setting && setting.value) modelName = setting.value;
-            } else if (taskType === 'review') {
-                const setting = SettingsRepository.get('ai_model_review');
-                if (setting && setting.value) modelName = setting.value;
-            } else if (taskType === 'weekly') {
-                const setting = SettingsRepository.get('ai_model_weekly');
-                if (setting && setting.value) modelName = setting.value;
-            }
+            const settingKey = taskType === 'rewrite' ? 'ai_model_rewrite'
+                : taskType === 'weekly' ? 'ai_model_weekly'
+                    : 'ai_model_review';
+            const setting = SettingsRepository.get(settingKey);
+            if (setting && setting.value) modelName = setting.value;
         } catch (e) {
             console.warn('Failed to load model setting, using default:', e);
         }
 
-        // AUTO-FIX: Map legacy/generic model names to latest valid versions
-        if (modelName.includes('gemini-1.5') || modelName.includes('gemini-2.0')) {
-            modelName = 'gemini-2.5-flash';
-        }
-        if (modelName.includes('preview')) { // Map 3.0 preview to stable if needed, or leave for now
-            // modelName = 'gemini-3.0-flash'; 
+        // AUTO-FIX: any legacy/non-Claude model name (e.g. old Gemini settings) → default Claude
+        if (!modelName.startsWith('claude')) {
+            modelName = DEFAULT_CLAUDE_MODEL;
         }
 
-        const genAI = new GoogleGenerativeAI(apiKey);
-        return genAI.getGenerativeModel({ model: modelName });
+        // Output budget per task type
+        const maxTokens = taskType === 'weekly' ? 4096 : taskType === 'query' ? 2048 : 1500;
+
+        const client = new Anthropic({ apiKey });
+        const message = await client.messages.create({
+            model: modelName,
+            max_tokens: maxTokens,
+            messages: [{ role: 'user', content: prompt }],
+        });
+
+        // Concatenate any text blocks in the response
+        const text = (message.content || [])
+            .filter((block: any) => block.type === 'text')
+            .map((block: any) => block.text)
+            .join('')
+            .trim();
+
+        return text;
     },
 
     async analyzeTrade(trade: Trade) {
+        if (this.isDemoMode()) {
+            const r = trade.achievedR ?? (trade.pnl && trade.pnl > 0 ? 1 : trade.pnl && trade.pnl < 0 ? -1 : 0);
+            const isWin = (r ?? 0) > 0;
+            return isWin
+                ? {
+                    verdict: 'Disciplined Win',
+                    score: 7,
+                    feedback: 'Entry aligned with your stated setup and you let the trade work without interference.',
+                    psychology_check: 'Notes read calm and process-focused, consistent with a planned execution.',
+                    improvement_tip: 'Log your exit reasoning next time to see if you left R on the table.' + DEMO_TAG,
+                }
+                : {
+                    verdict: 'Honest Loss',
+                    score: 5,
+                    feedback: 'Risk was respected and the loss stayed within your defined stop — a normal cost of doing business.',
+                    psychology_check: 'No signs of revenge-trading language in the notes for this trade.',
+                    improvement_tip: 'Review whether the setup trigger was as clean as planned before the next entry.' + DEMO_TAG,
+                };
+        }
         try {
-            const model = await this.getModel('review');
-
             let promptTemplate = DEFAULT_TRADE_REVIEW_PROMPT;
             const customPrompt = SettingsRepository.get('ai_prompt_trade_review');
             if (customPrompt && typeof customPrompt.value === 'string' && customPrompt.value.trim().length > 10) {
@@ -159,9 +194,7 @@ export const AIService = {
                 .replace('{{mfeR}}', trade.mfeR != null ? trade.mfeR.toFixed(2) + 'R' : 'null')
                 .replace('{{profitCapturePercent}}', trade.profitCapturePercent != null ? (trade.profitCapturePercent * 100).toFixed(1) + '%' : 'null');
 
-            const result = await model.generateContent(prompt);
-            const response = result.response;
-            let text = response.text();
+            let text = await this.callClaude(prompt, 'review');
 
             // Cleanup markdown code blocks if present
             text = text.replace(/```json/g, '').replace(/```/g, '').trim();
@@ -174,9 +207,17 @@ export const AIService = {
     },
 
     async coachJournal(entryContent: string, mood: string) {
+        if (this.isDemoMode()) {
+            const moodLower = (mood || '').toLowerCase();
+            const insight = moodLower.includes('tilt') || moodLower.includes('frustrat')
+                ? 'Writing while frustrated is valuable data — the goal isn\'t to suppress the emotion, just to notice it before the next entry.'
+                : 'Your entry reads like someone reviewing process rather than just outcome — that\'s the habit that compounds.';
+            return {
+                insight: insight + DEMO_TAG,
+                question: 'What would you have done differently if this trade had gone against you immediately?',
+            };
+        }
         try {
-            const model = await this.getModel('review'); // Use review model for coaching
-
             const prompt = `
             You are a trading psychologist. The trader just wrote this journal entry:
             
@@ -191,9 +232,7 @@ export const AIService = {
             Return ONLY valid JSON.
             `;
 
-            const result = await model.generateContent(prompt);
-            const response = result.response;
-            let text = response.text();
+            let text = await this.callClaude(prompt, 'review');
 
             text = text.replace(/```json/g, '').replace(/```/g, '').trim();
 
@@ -204,9 +243,20 @@ export const AIService = {
     },
 
     async queryTrades(query: string, trades: Trade[]) {
+        if (this.isDemoMode()) {
+            const total = trades.length;
+            const wins = trades.filter(t => (t.achievedR ?? t.pnl ?? 0) > 0).length;
+            const winRate = total > 0 ? ((wins / total) * 100).toFixed(1) : '0.0';
+            const totalR = trades.reduce((acc, t) => acc + (t.achievedR || 0), 0);
+            return {
+                answer: `Across your ${total} logged trades you're at a ${winRate}% win rate for ${totalR >= 0 ? '+' : ''}${totalR.toFixed(2)}R total. Demo Mode answers with overall stats only — connect a real API key for natural-language answers to specific questions like "${query}".`,
+                chartType: 'none',
+                chartData: { labels: [], values: [] },
+                chartTitle: '',
+                insight: 'Turn off Demo Mode in Settings once you add an Anthropic API key.' + DEMO_TAG,
+            };
+        }
         try {
-            const model = await this.getModel('query');
-
             // --- PLANNER STEP ---
             const PLANNER_PROMPT = `
             You are a data retriever. Based on the user's question, identify which fields are needed from the database to answer it accurately.
@@ -229,9 +279,7 @@ export const AIService = {
             Return ONLY valid JSON.
             `;
 
-            const plannerResult = await model.generateContent(PLANNER_PROMPT);
-            const plannerResponse = plannerResult.response;
-            let plannerText = plannerResponse.text().replace(/```json/g, '').replace(/```/g, '').trim();
+            let plannerText = (await this.callClaude(PLANNER_PROMPT, 'query')).replace(/```json/g, '').replace(/```/g, '').trim();
             const plan = JSON.parse(plannerText);
 
             console.log("AI Query Plan:", plan);
@@ -351,9 +399,7 @@ export const AIService = {
             Return ONLY valid JSON.
             `;
 
-            const result = await model.generateContent(prompt);
-            const response = result.response;
-            let text = response.text();
+            let text = await this.callClaude(prompt, 'query');
 
             text = text.replace(/```json/g, '').replace(/```/g, '').trim();
 
@@ -363,7 +409,7 @@ export const AIService = {
 
             // Check for Quota Exceeded (429) or specific error message
             const errorMsg = error.message || '';
-            const isQuotaError = errorMsg.includes('429') || errorMsg.includes('Quota exceeded') || errorMsg.includes('Too Many Requests');
+            const isQuotaError = error.status === 429 || errorMsg.includes('429') || errorMsg.includes('Quota exceeded') || errorMsg.includes('Too Many Requests') || errorMsg.includes('rate_limit');
 
             if (isQuotaError) {
                 // Return a specific structure that the UI can recognize
@@ -381,9 +427,28 @@ export const AIService = {
 
 
     async weeklyReview(trades: Trade[], _weekId?: string) {
-        try {
-            const model = await this.getModel('weekly');
+        if (this.isDemoMode()) {
+            const toCard = (t: Trade, reason: string, conclusion: string, tip: string) => ({
+                title: `${t.market} ${t.direction}`,
+                reason,
+                tradeId: t.id,
+                conclusion,
+                tip,
+            });
+            const wins = trades.filter(t => (t.achievedR ?? t.pnl ?? 0) > 0 && (t.mistakes?.length || 0) === 0);
+            const critical = trades.filter(t => (t.achievedR ?? 0) <= -1 || (t.mistakes?.length || 0) >= 3);
+            const tactical = trades.filter(t => !wins.includes(t) && !critical.includes(t) && (t.mistakes?.length || 0) > 0);
 
+            return {
+                week_summary: `Demo summary over ${trades.length} trades: ${wins.length} clean wins, ${critical.length} flagged for review.${DEMO_TAG}`,
+                top_process_wins: wins.slice(0, 3).map(t => toCard(t, 'Winning trade with no listed mistakes.', 'Clean execution matching plan.', 'Keep repeating this setup.')),
+                tactical_improvements: tactical.slice(0, 3).map(t => toCard(t, 'Minor execution slip on an otherwise sound trade.', 'Small fixable gap in execution.', 'Tighten this specific step next time.')),
+                critical_review_needed: critical.slice(0, 3).map(t => toCard(t, 'Large loss or repeated mistakes.', 'Pattern worth a deeper review.', 'Revisit risk sizing and triggers here.')),
+                next_week_focus: critical.length > 0 ? 'Review the risk-sizing decisions on your largest losses.' : 'Keep reinforcing the setups that produced clean wins.',
+                replay_recommendation: trades[0] ? `${trades[0].market} on ${new Date(trades[0].entryDateTime).toLocaleDateString()}` : 'No trades logged this week.',
+            };
+        }
+        try {
             // 1. Minify Data (Filter last 7 days or specific week if filtered by caller)
             // If weekId is provided, we assume the trades passed are already filtered for that week,
             // or we could double check. For now, we trust the caller (UI) to pass the correct trades.
@@ -402,7 +467,7 @@ export const AIService = {
                     setup: t.setup,
                     achieved_r: t.achievedR ? Number(t.achievedR.toFixed(2)) : null,
                     heat_percent: t.heatPercent ? Number(t.heatPercent.toFixed(2)) : null,
-                    status: t.pnl && t.pnl > 0 ? 'WIN' : 'LOSS',
+                    status: (t.achievedR ?? t.pnl ?? 0) > 0 ? 'WIN' : 'LOSS',
                     mistakes: t.mistakes,
                     notes: (t.notesClean && t.notesClean.trim().length > 0) ? t.notesClean : (t.notesRaw || '')
                 };
@@ -419,9 +484,7 @@ export const AIService = {
             const prompt = promptTemplate.replace('{{minifiedWeeklyTradeData}}', JSON.stringify(minifiedData, null, 2));
 
             // 4. Call AI
-            const result = await model.generateContent(prompt);
-            const response = result.response;
-            let text = response.text();
+            let text = await this.callClaude(prompt, 'weekly');
 
             text = text.replace(/```json/g, '').replace(/```/g, '').trim();
             const parsed = JSON.parse(text);
@@ -434,10 +497,15 @@ export const AIService = {
     },
 
     async rewriteJournal(text: string, context: { market?: string; direction?: string }) {
+        if (this.isDemoMode()) {
+            const cleaned = text
+                .replace(/\b(um+|uh+|like|you know|sort of|kind of)\b/gi, '')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+            return (cleaned || text) + DEMO_TAG;
+        }
         try {
-            const model = await this.getModel('rewrite');
-
-            const defaultRewritePrompt = `Act as a technical S2T cleanup tool for traders. 
+            const defaultRewritePrompt = `Act as a technical S2T cleanup tool for traders.
 Task: Convert the messy voice transcription below into a clear, legible record.
 
 Constraints:
@@ -479,9 +547,7 @@ Transcription:
                 `;
             }
 
-            const result = await model.generateContent(prompt);
-            const response = result.response;
-            let resultText = response.text();
+            let resultText = await this.callClaude(prompt, 'rewrite');
 
             // Cleanup if it returns markdown code blocks
             return resultText.replace(/```json/g, '').replace(/```/g, '').trim();
